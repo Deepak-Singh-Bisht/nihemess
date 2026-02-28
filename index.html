@@ -1,0 +1,1727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mess Manager</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f7f6f3; --surface: #ffffff; --border: #e5e3de;
+    --text: #1a1917; --muted: #8a8782;
+    --accent: #2d6a4f; --accent-light: #e8f4ee; --accent-muted: #52b788;
+    --danger: #c0392b; --danger-light: #fdf0ee;
+    --warning: #d4790a; --warning-light: #fef3e2;
+    --radius: 10px; --shadow: 0 1px 3px rgba(0,0,0,0.07),0 1px 2px rgba(0,0,0,0.04);
+  }
+  body { font-family:'DM Sans',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; font-size:14px; }
+
+  /* AUTH OVERLAY */
+  #auth-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:9000; align-items:center; justify-content:center; }
+  #auth-overlay.open { display:flex; }
+  .auth-box { background:var(--surface); border-radius:14px; padding:32px 28px; width:380px; max-width:95vw; box-shadow:0 24px 64px rgba(0,0,0,0.18); text-align:center; }
+  .auth-icon { font-size:36px; margin-bottom:12px; }
+  .auth-box h2 { font-size:18px; font-weight:600; margin-bottom:6px; }
+  .auth-box p { font-size:13px; color:var(--muted); margin-bottom:22px; line-height:1.5; }
+  .pin-row { display:flex; gap:10px; justify-content:center; margin-bottom:18px; }
+  .pin-dot { width:46px; height:54px; border:1.5px solid var(--border); border-radius:9px; font-size:22px; text-align:center; font-family:'DM Mono',monospace; font-weight:600; outline:none; background:var(--bg); color:var(--text); transition:border-color 0.15s; }
+  .pin-dot:focus { border-color:var(--accent); background:#fff; }
+  .auth-error { color:var(--danger); font-size:12px; margin-bottom:14px; min-height:16px; }
+  .auth-btn { width:100%; padding:11px; border-radius:8px; border:none; background:var(--text); color:#fff; font-family:'DM Sans',sans-serif; font-size:14px; font-weight:600; cursor:pointer; transition:background 0.15s; }
+  .auth-btn:hover { background:#333; }
+  .auth-cancel { margin-top:12px; font-size:13px; color:var(--muted); cursor:pointer; display:inline-block; }
+  .auth-cancel:hover { color:var(--text); }
+
+  /* SET PIN MODAL */
+  .modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.3); z-index:9001; align-items:center; justify-content:center; }
+  .modal-overlay.open { display:flex; }
+  .modal { background:var(--surface); border-radius:12px; padding:28px; width:400px; max-width:95vw; box-shadow:0 20px 60px rgba(0,0,0,0.15); }
+  .modal h3 { font-size:16px; font-weight:600; margin-bottom:6px; }
+  .modal > p { font-size:13px; color:var(--muted); margin-bottom:20px; line-height:1.5; }
+  .modal-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:20px; }
+
+  /* ROLE BANNER */
+  #role-banner { position:fixed; top:0; left:220px; right:0; z-index:200; display:flex; align-items:center; justify-content:space-between; padding:8px 32px; font-size:12.5px; font-weight:500; transition:all 0.2s; }
+  #role-banner.viewer { background:#fef3e2; color:var(--warning); border-bottom:1px solid #fde8c4; }
+  #role-banner.manager { background:var(--accent-light); color:var(--accent); border-bottom:1px solid #c3e6d0; }
+  .banner-left { display:flex; align-items:center; gap:8px; }
+  .banner-right { display:flex; align-items:center; gap:10px; }
+
+  /* LAYOUT */
+  .app { display:flex; min-height:100vh; }
+  .sidebar { width:220px; background:var(--surface); border-right:1px solid var(--border); display:flex; flex-direction:column; position:fixed; top:0; left:0; bottom:0; z-index:100; }
+  .sidebar-brand { padding:20px 18px 16px; border-bottom:1px solid var(--border); }
+  .sidebar-brand h1 { font-size:15px; font-weight:600; letter-spacing:-0.2px; }
+  .sidebar-brand span { display:block; font-size:11px; color:var(--muted); margin-top:2px; font-family:'DM Mono',monospace; }
+  .sidebar-month { margin:12px 12px 0; padding:10px 12px; background:var(--accent-light); border-radius:var(--radius); }
+  .sidebar-month label { font-size:10px; text-transform:uppercase; letter-spacing:0.6px; color:var(--accent); font-weight:600; }
+  .sidebar-month select { display:block; width:100%; margin-top:4px; border:none; background:transparent; font-family:'DM Sans',sans-serif; font-size:13px; font-weight:500; color:var(--accent); cursor:pointer; outline:none; }
+  .manager-info { margin:8px 12px 12px; padding:10px 12px; border:1px solid var(--border); border-radius:var(--radius); }
+  .manager-info label { font-size:10px; text-transform:uppercase; letter-spacing:0.6px; color:var(--muted); font-weight:600; }
+  .manager-info p { font-size:13px; font-weight:500; margin-top:3px; }
+  nav { padding:12px 8px; flex:1; overflow-y:auto; }
+  .nav-item { display:flex; align-items:center; gap:9px; padding:8px 10px; border-radius:7px; cursor:pointer; font-size:13.5px; font-weight:400; color:var(--muted); margin-bottom:2px; transition:all 0.15s; user-select:none; }
+  .nav-item:hover { background:var(--bg); color:var(--text); }
+  .nav-item.active { background:var(--text); color:white; font-weight:500; }
+  .nav-item svg { width:16px; height:16px; flex-shrink:0; }
+  .main { margin-left:220px; flex:1; padding:52px 32px 28px; max-width:calc(100% - 220px); }
+  .page { display:none; }
+  .page.active { display:block; }
+
+  /* PAGE HEADER */
+  .page-header { margin-bottom:24px; display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .page-header-text h2 { font-size:20px; font-weight:600; letter-spacing:-0.3px; }
+  .page-header-text p { color:var(--muted); font-size:13px; margin-top:3px; }
+
+  /* VIEW ONLY NOTICE */
+  .view-only-notice { display:flex; align-items:center; gap:8px; padding:10px 14px; background:var(--warning-light); border:1px solid #fde8c4; border-radius:8px; font-size:12.5px; color:var(--warning); font-weight:500; margin-bottom:18px; }
+
+  /* CARDS */
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; box-shadow:var(--shadow); }
+  .stats-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:24px; }
+  .stat-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; box-shadow:var(--shadow); }
+  .stat-label { font-size:11px; text-transform:uppercase; letter-spacing:0.6px; color:var(--muted); font-weight:600; }
+  .stat-value { font-size:26px; font-weight:600; margin-top:6px; letter-spacing:-0.5px; font-family:'DM Mono',monospace; }
+  .stat-sub { font-size:11px; color:var(--muted); margin-top:3px; }
+
+  /* TABLES */
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:0.6px; color:var(--muted); font-weight:600; padding:10px 14px; border-bottom:1px solid var(--border); }
+  td { padding:11px 14px; border-bottom:1px solid #f0eeea; font-size:13.5px; vertical-align:middle; }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:#fafaf8; }
+
+  /* BADGES */
+  .badge { display:inline-flex; align-items:center; padding:2px 9px; border-radius:20px; font-size:11px; font-weight:600; letter-spacing:0.2px; }
+  .badge-green { background:var(--accent-light); color:var(--accent); }
+  .badge-red { background:var(--danger-light); color:var(--danger); }
+  .badge-yellow { background:var(--warning-light); color:var(--warning); }
+
+  /* BUTTONS */
+  .btn { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:7px; border:none; font-family:'DM Sans',sans-serif; font-size:13px; font-weight:500; cursor:pointer; transition:all 0.15s; }
+  .btn-primary { background:var(--text); color:white; }
+  .btn-primary:hover { background:#333; }
+  .btn-outline { background:transparent; color:var(--text); border:1px solid var(--border); }
+  .btn-outline:hover { background:var(--bg); }
+  .btn-danger { background:var(--danger-light); color:var(--danger); }
+  .btn-danger:hover { background:#fad7d3; }
+  .btn-success { background:var(--accent-light); color:var(--accent); }
+  .btn-success:hover { background:#d4eddf; }
+  .btn-warning { background:var(--warning-light); color:var(--warning); }
+  .btn-sm { padding:5px 10px; font-size:12px; }
+
+  /* FORMS */
+  .form-row { display:flex; gap:12px; align-items:flex-end; margin-bottom:18px; flex-wrap:wrap; }
+  .form-group { display:flex; flex-direction:column; gap:5px; }
+  .form-group label { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.5px; color:var(--muted); }
+  .form-group input, .form-group select { padding:8px 12px; border:1px solid var(--border); border-radius:7px; font-family:'DM Sans',sans-serif; font-size:13.5px; background:var(--surface); color:var(--text); outline:none; transition:border-color 0.15s; }
+  .form-group input:focus, .form-group select:focus { border-color:var(--accent); }
+
+  /* ATTENDANCE */
+  .attendance-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; margin-top:8px; }
+  .att-card { border:1px solid var(--border); border-radius:var(--radius); padding:12px 14px; display:flex; align-items:center; justify-content:space-between; background:var(--surface); transition:all 0.15s; user-select:none; }
+  .att-card.clickable { cursor:pointer; }
+  .att-card.clickable:hover { border-color:var(--accent-muted); }
+  .att-card.present { border-color:var(--accent); background:var(--accent-light); }
+  .att-name { font-size:13px; font-weight:500; }
+  .att-toggle { width:18px; height:18px; border-radius:50%; border:2px solid; display:flex; align-items:center; justify-content:center; font-size:10px; }
+  .present .att-toggle { border-color:var(--accent); background:var(--accent); color:white; }
+  .absent .att-toggle { border-color:#ccc; }
+
+  /* INVENTORY */
+  .inv-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px; margin-top:4px; }
+  .inv-item { border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; background:var(--surface); }
+  .inv-item-name { font-weight:600; font-size:14px; }
+  .inv-item-qty { font-family:'DM Mono',monospace; font-size:22px; margin-top:6px; }
+  .inv-item-unit { font-size:11px; color:var(--muted); }
+  .inv-actions { display:flex; gap:6px; margin-top:10px; }
+
+  /* MENU */
+  .day-tab { padding:7px 16px; border-radius:20px; border:1px solid var(--border); background:var(--surface); font-size:13px; font-weight:500; cursor:pointer; transition:all 0.15s; user-select:none; color:var(--muted); }
+  .day-tab:hover { border-color:var(--accent-muted); color:var(--text); }
+  .day-tab.active { background:var(--text); color:white; border-color:var(--text); }
+  .meal-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; }
+  .meal-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:18px; box-shadow:var(--shadow); }
+  .meal-card-header { display:flex; align-items:center; gap:9px; margin-bottom:12px; }
+  .meal-icon { width:34px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:16px; }
+  .meal-card-header h4 { font-size:14px; font-weight:600; }
+  .meal-card-header span { font-size:11px; color:var(--muted); display:block; margin-top:1px; }
+  .meal-items-list { list-style:none; margin-bottom:10px; min-height:36px; }
+  .meal-items-list li { display:flex; align-items:center; justify-content:space-between; padding:5px 0; border-bottom:1px solid #f5f4f0; font-size:13.5px; }
+  .meal-items-list li:last-child { border-bottom:none; }
+  .remove-meal-item { background:none; border:none; cursor:pointer; color:var(--muted); font-size:14px; padding:0 4px; }
+  .remove-meal-item:hover { color:var(--danger); }
+  .add-meal-item-row { display:flex; gap:6px; margin-top:8px; }
+  .add-meal-item-row input { flex:1; padding:6px 10px; border:1px solid var(--border); border-radius:6px; font-family:'DM Sans',sans-serif; font-size:13px; outline:none; }
+  .add-meal-item-row input:focus { border-color:var(--accent); }
+  .add-meal-item-row button { padding:6px 12px; border-radius:6px; border:none; background:var(--text); color:white; font-size:13px; font-weight:500; cursor:pointer; font-family:'DM Sans',sans-serif; }
+  .add-meal-item-row button:hover { background:#333; }
+
+  /* TOAST */
+  .toast { position:fixed; bottom:24px; right:24px; background:var(--text); color:white; padding:11px 18px; border-radius:8px; font-size:13px; font-weight:500; box-shadow:0 4px 20px rgba(0,0,0,0.2); transform:translateY(60px); opacity:0; transition:all 0.25s; z-index:9999; }
+  .toast.show { transform:translateY(0); opacity:1; }
+
+  .empty { text-align:center; padding:48px 24px; color:var(--muted); }
+  .empty svg { width:40px; height:40px; margin-bottom:12px; opacity:0.3; display:block; margin-left:auto; margin-right:auto; }
+
+  /* SCREENSHOT UPLOAD */
+  .screenshot-upload-box {
+    border: 2px dashed var(--border); border-radius: var(--radius);
+    padding: 28px 20px; text-align: center; cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    background: var(--bg); position: relative;
+  }
+  .screenshot-upload-box:hover { border-color: var(--accent-muted); background: var(--accent-light); }
+  .screenshot-upload-box input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+  .screenshot-upload-box .upload-icon { font-size:28px; margin-bottom:8px; }
+  .screenshot-upload-box p { font-size:13px; color:var(--muted); }
+  .screenshot-upload-box strong { color:var(--text); }
+
+  .screenshot-thumb { 
+    width:72px; height:72px; object-fit:cover; border-radius:8px; 
+    border:1px solid var(--border); cursor:pointer; transition:opacity 0.15s;
+  }
+  .screenshot-thumb:hover { opacity:0.85; }
+
+  /* SCREENSHOT MODAL */
+  #ss-view-modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:9500; align-items:center; justify-content:center; }
+  #ss-view-modal.open { display:flex; }
+  .ss-modal-inner { background:var(--surface); border-radius:14px; padding:20px; max-width:92vw; max-height:92vh; display:flex; flex-direction:column; gap:14px; box-shadow:0 24px 64px rgba(0,0,0,0.3); }
+  .ss-modal-inner img { max-width:70vw; max-height:72vh; object-fit:contain; border-radius:8px; }
+  .ss-modal-actions { display:flex; gap:10px; justify-content:space-between; align-items:center; }
+  .ss-modal-meta { font-size:13px; color:var(--muted); }
+
+  /* PENDING SCREENSHOTS BADGE */
+  .pending-ss-badge { display:inline-flex; align-items:center; justify-content:center; background:var(--danger); color:white; border-radius:20px; font-size:10px; font-weight:700; padding:1px 7px; margin-left:6px; }
+
+  /* LEAVE SUMMARY */
+  .leave-summary-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; box-shadow:var(--shadow); }
+  .leave-summary-card .lsc-name { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:6px; }
+  .leave-summary-card .lsc-days { font-family:'DM Mono',monospace; font-size:22px; font-weight:600; color:var(--warning); }
+  .leave-summary-card .lsc-ded  { font-size:12px; color:var(--danger); margin-top:2px; }
+  .leave-summary-card .lsc-fee  { font-size:12px; color:var(--accent); margin-top:1px; font-weight:500; }
+
+  /* UPI SECTION */
+  #upi-panel { grid-template-columns: 1fr 1fr; }
+  .upi-detail-row { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .upi-detail-icon { width:32px; height:32px; border-radius:8px; background:var(--accent-light); display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0; }
+  .upi-detail-label { font-size:11px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:0.4px; }
+  .upi-detail-value { font-size:14px; font-weight:500; }
+  .upi-copy-btn { margin-left:auto; padding:3px 10px; border-radius:5px; border:1px solid var(--border); background:transparent; font-size:11px; font-weight:600; cursor:pointer; color:var(--accent); transition:all 0.15s; }
+  .upi-copy-btn:hover { background:var(--accent-light); }
+  @media(max-width:768px){ #upi-panel { grid-template-columns:1fr; } }
+
+  @media(max-width:768px){
+    .sidebar{width:100%;height:auto;position:relative;}
+    .main{margin-left:0;max-width:100%;padding-top:12px;}
+    .app{flex-direction:column;}
+    .stats-grid{grid-template-columns:repeat(2,1fr);}
+    #role-banner{left:0;}
+  }
+</style>
+</head>
+<body>
+
+<!-- AUTH OVERLAY (PIN Login) -->
+<div id="auth-overlay">
+  <div class="auth-box">
+    <div class="auth-icon">🔐</div>
+    <h2>Manager Login</h2>
+    <p id="auth-desc">Enter your 4-digit PIN</p>
+    <div class="pin-row">
+      <input class="pin-dot" type="password" maxlength="1" id="p0" oninput="pinInput(0)" onkeydown="pinKey(event,0)">
+      <input class="pin-dot" type="password" maxlength="1" id="p1" oninput="pinInput(1)" onkeydown="pinKey(event,1)">
+      <input class="pin-dot" type="password" maxlength="1" id="p2" oninput="pinInput(2)" onkeydown="pinKey(event,2)">
+      <input class="pin-dot" type="password" maxlength="1" id="p3" oninput="pinInput(3)" onkeydown="pinKey(event,3)">
+    </div>
+    <div class="auth-error" id="auth-error"></div>
+    <button class="auth-btn" onclick="submitAuth()">Login</button>
+    <span class="auth-cancel" onclick="closeAuth()">Cancel</span>
+  </div>
+</div>
+
+<!-- SET PIN MODAL -->
+<div class="modal-overlay" id="set-pin-modal">
+  <div class="modal">
+    <h3>🔑 Set Your Manager PIN</h3>
+    <p id="set-pin-desc">You are the assigned manager. Create a 4-digit PIN to secure your access.</p>
+    <div class="form-group" style="margin-bottom:14px">
+      <label>New PIN (4 digits)</label>
+      <input type="password" id="new-pin-input" maxlength="4" placeholder="••••" style="width:160px;letter-spacing:6px;font-size:20px;font-family:'DM Mono',monospace">
+    </div>
+    <div class="form-group">
+      <label>Confirm PIN</label>
+      <input type="password" id="confirm-pin-input" maxlength="4" placeholder="••••" style="width:160px;letter-spacing:6px;font-size:20px;font-family:'DM Mono',monospace">
+    </div>
+    <div class="auth-error" id="set-pin-error" style="margin-top:10px"></div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" onclick="saveManagerPin()">Set PIN & Login</button>
+    </div>
+  </div>
+</div>
+
+<!-- ROLE BANNER -->
+<div id="role-banner" class="viewer">
+  <div class="banner-left">
+    <span id="banner-icon">👁</span>
+    <span id="banner-text">Viewing as Guest — read-only</span>
+  </div>
+  <div class="banner-right">
+    <span id="banner-mgr-name" style="opacity:0.75;font-size:12px"></span>
+    <button class="btn btn-sm btn-warning" id="banner-login-btn" onclick="openManagerLogin()">Manager Login</button>
+    <button class="btn btn-sm btn-outline" id="banner-logout-btn" onclick="logoutManager()" style="display:none">Logout</button>
+  </div>
+</div>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <h1>🍽 MessManager</h1>
+      <span>Community Mess System</span>
+    </div>
+    <div class="sidebar-month">
+      <label>Active Month</label>
+      <select id="monthSelect" onchange="changeMonth()"></select>
+    </div>
+    <div class="manager-info">
+      <label>This Month's Manager</label>
+      <p id="managerName">—</p>
+    </div>
+    <nav>
+      <div class="nav-item active" onclick="showPage('dashboard')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        Dashboard
+      </div>
+      <div class="nav-item" onclick="showPage('students')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Students
+      </div>
+      <div class="nav-item" onclick="showPage('payments')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+        Payments
+      </div>
+      <div class="nav-item" onclick="showPage('attendance')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        Attendance
+      </div>
+      <div class="nav-item" onclick="showPage('inventory')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        Inventory
+      </div>
+      <div class="nav-item" onclick="showPage('menu')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+        Monthly Menu
+      </div>
+      <div class="nav-item" onclick="showPage('managers')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Managers
+      </div>
+      <div class="nav-item" onclick="showPage('leaves')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="14" x2="10" y2="14"/><line x1="14" y1="14" x2="16" y2="14"/></svg>
+        Leaves
+      </div>
+    </nav>
+  </aside>
+
+  <main class="main">
+
+    <!-- DASHBOARD -->
+    <div id="page-dashboard" class="page active">
+      <div class="page-header">
+        <div class="page-header-text"><h2 id="dash-title">Dashboard</h2><p>Monthly overview</p></div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-label">Total Students</div><div class="stat-value" id="stat-total">0</div><div class="stat-sub">registered</div></div>
+        <div class="stat-card"><div class="stat-label">Paid</div><div class="stat-value" id="stat-paid" style="color:var(--accent)">0</div><div class="stat-sub" id="stat-paid-amt">₹0 collected</div></div>
+        <div class="stat-card"><div class="stat-label">Pending</div><div class="stat-value" id="stat-pending" style="color:var(--danger)">0</div><div class="stat-sub" id="stat-pending-amt">₹0 due</div></div>
+        <div class="stat-card"><div class="stat-label">Present</div><div class="stat-value" id="stat-present">0</div><div class="stat-sub">taking meals</div></div>
+      </div>
+      <div class="card">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:16px">Pending Payments</h3>
+        <div class="table-wrap">
+          <table><thead><tr><th>Student</th><th>Room</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="dash-pending-table"></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- STUDENTS -->
+    <div id="page-students" class="page">
+      <div class="page-header"><div class="page-header-text"><h2>Students</h2><p>Registered mess members</p></div></div>
+
+      <!-- Screenshot upload (visible to everyone, no login needed) -->
+      <div class="card" style="margin-bottom:20px">
+        <div style="font-size:13px;font-weight:600;margin-bottom:4px">📤 Upload Payment Screenshot</div>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:16px">Select your name and upload your payment screenshot. The manager will verify and mark you as paid.</p>
+        <div class="form-row" style="margin-bottom:14px">
+          <div class="form-group">
+            <label>Your Name</label>
+            <select id="ss-student-sel" style="width:220px"><option value="">— Select Your Name —</option></select>
+          </div>
+          <div class="form-group" style="flex:1;min-width:200px">
+            <label>Note (optional)</label>
+            <input type="text" id="ss-note" placeholder="e.g. Paid via GPay on 3rd March" style="width:100%">
+          </div>
+        </div>
+        <div class="screenshot-upload-box" id="ss-upload-box">
+          <input type="file" accept="image/*" id="ss-file-input" onchange="handleScreenshotUpload(event)">
+          <div class="upload-icon">🖼</div>
+          <p><strong>Click to upload</strong> or drag & drop your payment screenshot</p>
+          <p style="font-size:11px;margin-top:4px">JPG, PNG supported</p>
+        </div>
+        <div id="ss-upload-preview" style="display:none;margin-top:14px;padding:14px;background:var(--bg);border-radius:8px;display:none">
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+            <img id="ss-preview-img" class="screenshot-thumb" style="width:90px;height:90px">
+            <div style="flex:1">
+              <div style="font-weight:600;font-size:14px" id="ss-preview-name">—</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:3px" id="ss-preview-note"></div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px" id="ss-preview-time"></div>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-success" onclick="confirmScreenshotUpload()">Submit Screenshot</button>
+              <button class="btn btn-outline btn-sm" onclick="cancelScreenshotUpload()">Cancel</button>
+            </div>
+          </div>
+        </div>
+        <div id="ss-success-msg" style="display:none;margin-top:12px;padding:10px 14px;background:var(--accent-light);border-radius:8px;font-size:13px;color:var(--accent);font-weight:500">
+          ✅ Screenshot submitted! The manager will review and mark your payment.
+        </div>
+      </div>
+
+      <!-- Manager add student card -->
+      <div id="students-add-card" class="card" style="margin-bottom:20px;display:none">
+        <h3 style="font-size:13px;font-weight:600;margin-bottom:14px;text-transform:uppercase;letter-spacing:0.5px;color:var(--muted)">Add New Student</h3>
+        <div class="form-row">
+          <div class="form-group"><label>Full Name</label><input type="text" id="s-name" placeholder="Student name" style="width:200px"></div>
+          <div class="form-group"><label>Room No.</label><input type="text" id="s-room" placeholder="e.g. 101" style="width:100px"></div>
+          <div class="form-group"><label>Phone</label><input type="text" id="s-phone" placeholder="10-digit" style="width:150px"></div>
+          <button class="btn btn-primary" onclick="addStudent()">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-wrap"><table><thead><tr><th>#</th><th>Name</th><th>Room</th><th>Phone</th><th>Joined</th><th>Screenshot</th><th id="students-act-th">Action</th></tr></thead>
+        <tbody id="students-table"></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- PAYMENTS -->
+    <div id="page-payments" class="page">
+      <div class="page-header">
+        <div class="page-header-text"><h2>Payments</h2><p id="payments-fee-subtitle">Monthly mess fee</p></div>
+        <button class="btn btn-outline btn-sm" id="mark-all-paid-btn" onclick="markAllPaid()" style="display:none">Mark All Paid</button>
+      </div>
+
+      <!-- FEE SETTING CARD -->
+      <div id="fee-setting-card" class="card" style="margin-bottom:20px;display:none">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);font-weight:600;margin-bottom:14px">💰 Set Monthly Mess Fee</div>
+        <div class="form-row" style="margin-bottom:0">
+          <div class="form-group">
+            <label>Fee Amount (₹)</label>
+            <input type="number" id="fee-input" placeholder="e.g. 3200" min="0" style="width:180px;font-family:'DM Mono',monospace;font-size:16px">
+          </div>
+          <div style="align-self:flex-end;padding-bottom:1px">
+            <button class="btn btn-primary" onclick="saveMessFee()">Set Fee</button>
+            <span id="fee-saved-label" style="font-size:12px;color:var(--accent);margin-left:10px;font-weight:500;display:none">✓ Saved</span>
+          </div>
+        </div>
+        <p style="font-size:12px;color:var(--muted);margin-top:10px">Set the mess fee for <span id="fee-month-label"></span>. This will be used for payment tracking and leave deductions.</p>
+      </div>
+
+      <!-- FEE DISPLAY (viewer) -->
+      <div id="fee-display-card" class="card" style="margin-bottom:20px;display:none">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div>
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);font-weight:600;margin-bottom:4px">Monthly Mess Fee</div>
+            <div id="fee-display-value" style="font-size:28px;font-weight:600;font-family:'DM Mono',monospace;color:var(--accent)">—</div>
+            <div id="fee-display-month" style="font-size:12px;color:var(--muted);margin-top:2px"></div>
+          </div>
+          <div style="font-size:36px;opacity:0.15">₹</div>
+        </div>
+      </div>
+
+      <!-- UPI / QR PANEL -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px" id="upi-panel">
+
+        <!-- Manager UPI info (visible to all) -->
+        <div class="card" id="upi-display-card">
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);font-weight:600;margin-bottom:12px">Payment Details</div>
+          <div id="upi-info-display">
+            <p style="color:var(--muted);font-size:13px">No payment details set by manager yet.</p>
+          </div>
+        </div>
+
+        <!-- QR Code display -->
+        <div class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:180px" id="qr-display-card">
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);font-weight:600;margin-bottom:12px;align-self:flex-start">QR Code</div>
+          <div id="qr-display-area" style="flex:1;display:flex;align-items:center;justify-content:center;width:100%">
+            <p style="color:var(--muted);font-size:13px;text-align:center">No QR code uploaded</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Manager: Edit UPI details (only visible when logged in) -->
+      <div class="card" id="upi-edit-card" style="margin-bottom:20px;display:none">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);font-weight:600;margin-bottom:14px">⚙️ Set Your Payment Details</div>
+        <div class="form-row" style="margin-bottom:12px">
+          <div class="form-group" style="flex:1">
+            <label>Your Name</label>
+            <input type="text" id="upi-name" placeholder="e.g. Ravi Kumar" style="width:100%">
+          </div>
+          <div class="form-group" style="flex:1">
+            <label>UPI ID</label>
+            <input type="text" id="upi-id" placeholder="e.g. ravi@upi or 9876543210@paytm" style="width:100%">
+          </div>
+        </div>
+        <div class="form-row" style="margin-bottom:12px">
+          <div class="form-group" style="flex:1">
+            <label>Phone / WhatsApp</label>
+            <input type="text" id="upi-phone" placeholder="e.g. 9876543210" style="width:100%">
+          </div>
+          <div class="form-group" style="flex:1">
+            <label>UPI App</label>
+            <select id="upi-app" style="width:100%">
+              <option>GPay</option><option>PhonePe</option><option>Paytm</option>
+              <option>BHIM</option><option>Amazon Pay</option><option>Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:14px">
+          <label>Upload QR Code Image</label>
+          <input type="file" id="upi-qr-file" accept="image/*" onchange="previewQR(event)" style="font-size:13px">
+          <span style="font-size:11px;color:var(--muted);margin-top:4px">Upload your UPI QR code so students can scan and pay directly</span>
+        </div>
+        <div id="qr-preview" style="margin-bottom:14px;display:none">
+          <img id="qr-preview-img" style="width:140px;height:140px;object-fit:contain;border:1px solid var(--border);border-radius:8px;padding:6px">
+        </div>
+        <button class="btn btn-primary" onclick="saveUpiDetails()">
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          Save Payment Details
+        </button>
+        <button class="btn btn-danger btn-sm" style="margin-left:8px" onclick="clearUpiDetails()">Clear</button>
+      </div>
+
+      <!-- Payment table -->
+      <div class="card">
+        <div style="font-size:13px;color:var(--muted);margin-bottom:16px" id="payment-summary-text">—</div>
+        <div class="table-wrap"><table><thead><tr><th>Student</th><th>Room</th><th>Amount</th><th>Status</th><th>Date Paid</th><th>Action</th></tr></thead>
+        <tbody id="payments-table"></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- ATTENDANCE -->
+    <div id="page-attendance" class="page">
+      <div class="page-header">
+        <div class="page-header-text"><h2>Meal Attendance</h2><p>Who is taking meals this month</p></div>
+        <span id="att-count" class="badge badge-green">0 present</span>
+      </div>
+      <div id="att-notice" class="view-only-notice" style="display:none">🔒 Only the assigned mess manager can update attendance.</div>
+      <div class="card"><div id="attendance-grid" class="attendance-grid"></div></div>
+    </div>
+
+    <!-- INVENTORY -->
+    <div id="page-inventory" class="page">
+      <div class="page-header"><div class="page-header-text"><h2>Inventory</h2><p>Mess supplies managed by the manager</p></div></div>
+      <div id="inv-add-card" class="card" style="margin-bottom:20px;display:none">
+        <h3 style="font-size:13px;font-weight:600;margin-bottom:14px;text-transform:uppercase;letter-spacing:0.5px;color:var(--muted)">Add Item</h3>
+        <div class="form-row">
+          <div class="form-group"><label>Item Name</label><input type="text" id="inv-name" placeholder="e.g. Rice" style="width:180px"></div>
+          <div class="form-group"><label>Quantity</label><input type="number" id="inv-qty" placeholder="0" style="width:100px" min="0"></div>
+          <div class="form-group"><label>Unit</label><select id="inv-unit" style="width:100px"><option>kg</option><option>litre</option><option>pieces</option><option>packets</option><option>boxes</option></select></div>
+          <div class="form-group"><label>Cost (₹)</label><input type="number" id="inv-cost" placeholder="0" style="width:100px" min="0"></div>
+          <button class="btn btn-primary" onclick="addInventory()">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add
+          </button>
+        </div>
+      </div>
+      <div id="inv-notice" class="view-only-notice" style="display:none">🔒 Only the assigned mess manager can manage inventory.</div>
+      <div id="inv-grid" class="inv-grid"></div>
+    </div>
+
+    <!-- MENU -->
+    <div id="page-menu" class="page">
+      <div class="page-header"><div class="page-header-text"><h2>Monthly Menu</h2><p id="menu-subtitle">Weekly meal plan</p></div></div>
+      <div id="menu-notice" class="view-only-notice" style="display:none">🔒 Only the assigned mess manager can edit the menu.</div>
+      <div style="display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap" id="day-tabs"></div>
+      <div id="menu-day-panel"></div>
+    </div>
+
+    <!-- MANAGERS -->
+    <div id="page-managers" class="page">
+      <div class="page-header"><div class="page-header-text"><h2>Managers</h2><p>Monthly manager assignments</p></div></div>
+      <div id="mgr-add-card" class="card" style="margin-bottom:20px;display:none">
+        <h3 style="font-size:13px;font-weight:600;margin-bottom:14px;text-transform:uppercase;letter-spacing:0.5px;color:var(--muted)">Assign Manager for a Month</h3>
+        <div class="form-row">
+          <div class="form-group"><label>Month</label><select id="mgr-month" style="width:160px"></select></div>
+          <div class="form-group"><label>Student</label><select id="mgr-student" style="width:200px"><option value="">— Select —</option></select></div>
+          <button class="btn btn-primary" onclick="assignManager()">Assign</button>
+        </div>
+      </div>
+      <div id="mgr-notice" class="view-only-notice" style="display:none">🔒 Only the current mess manager can assign the next manager.</div>
+      <div class="card">
+        <div class="table-wrap"><table><thead><tr><th>Month</th><th>Manager</th><th>Room</th><th>PIN Status</th></tr></thead>
+        <tbody id="managers-table"></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- LEAVES -->
+    <div id="page-leaves" class="page">
+      <div class="page-header">
+        <div class="page-header-text"><h2>Leave Management</h2><p>Track student leaves & auto-deduct from monthly fee</p></div>
+      </div>
+
+      <!-- Summary cards -->
+      <div id="leave-summary-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;margin-bottom:22px"></div>
+
+      <!-- Add leave form (manager only) -->
+      <div id="leave-add-card" class="card" style="margin-bottom:20px;display:none">
+        <div style="font-size:13px;font-weight:600;margin-bottom:14px;text-transform:uppercase;letter-spacing:0.5px;color:var(--muted)">Add Leave Entry</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Student</label>
+            <select id="lv-student" style="width:190px"><option value="">— Select —</option></select>
+          </div>
+          <div class="form-group">
+            <label>From Date</label>
+            <input type="date" id="lv-from" style="width:150px">
+          </div>
+          <div class="form-group">
+            <label>To Date</label>
+            <input type="date" id="lv-to" style="width:150px">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Meal Type</label>
+            <select id="lv-meal" style="width:180px">
+              <option value="all">All Meals (Full Day)</option>
+              <option value="breakfast">Breakfast Only</option>
+              <option value="lunch">Lunch Only</option>
+              <option value="dinner">Dinner Only</option>
+              <option value="breakfast+lunch">Breakfast + Lunch</option>
+              <option value="lunch+dinner">Lunch + Dinner</option>
+            </select>
+          </div>
+          <div class="form-group" style="flex:1">
+            <label>Reason</label>
+            <input type="text" id="lv-reason" placeholder="e.g. Home visit, Medical leave…" style="width:100%;min-width:200px">
+          </div>
+          <button class="btn btn-primary" style="align-self:flex-end" onclick="addLeave()">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add Leave
+          </button>
+        </div>
+        <div id="lv-calc-preview" style="display:none;padding:10px 14px;background:var(--accent-light);border-radius:8px;font-size:13px;color:var(--accent);font-weight:500;margin-top:4px"></div>
+      </div>
+
+      <div id="leave-notice" class="view-only-notice" style="display:none">🔒 Only the mess manager can add or remove leaves.</div>
+
+      <!-- Filter by student -->
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+          <div style="font-size:13px;font-weight:600">All Leaves — <span id="lv-month-label"></span></div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <label style="font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.4px">Filter:</label>
+            <select id="lv-filter" onchange="renderLeaves()" style="font-size:13px;padding:5px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);outline:none">
+              <option value="">All Students</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Student</th><th>From</th><th>To</th><th>Days</th><th>Meal</th><th>Deduction</th><th>Reason</th><th id="lv-action-th">Action</th></tr></thead>
+            <tbody id="leaves-table"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- SCREENSHOT VIEW MODAL -->
+<div id="ss-view-modal">
+  <div class="ss-modal-inner">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div>
+        <div style="font-weight:600;font-size:16px" id="ssv-name">—</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:2px" id="ssv-meta">—</div>
+      </div>
+      <button onclick="closeSSModal()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--muted)">✕</button>
+    </div>
+    <img id="ssv-img" src="" alt="Payment screenshot">
+    <div class="ss-modal-actions">
+      <div class="ss-modal-meta" id="ssv-note"></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-success btn-sm" id="ssv-approve-btn" onclick="approveFromModal()" style="display:none">✓ Mark as Paid</button>
+        <button class="btn btn-danger btn-sm" id="ssv-delete-btn" onclick="deleteSSFromModal()" style="display:none">Delete Screenshot</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════ DATA ═══════════
+let messSettings = loadData('mess_settings', {}); // { 'YYYY-MM': { fee: number } }
+function MESS_FEE() {
+  return messSettings[currentMonth]?.fee ?? 0;
+}
+function setMessFee(val) {
+  if (!messSettings[currentMonth]) messSettings[currentMonth] = {};
+  messSettings[currentMonth].fee = val;
+  saveData('mess_settings', messSettings);
+}
+function loadData(k,d){try{const v=localStorage.getItem(k);return v!==null?JSON.parse(v):d;}catch{return d;}}
+function saveData(k,v){localStorage.setItem(k,JSON.stringify(v));}
+
+let students    = loadData('mess_students',[]);
+let payments    = loadData('mess_payments',{});
+let attendance  = loadData('mess_attendance',{});
+let inventory   = loadData('mess_inventory',{});
+let managers    = loadData('mess_managers',{});   // {YYYY-MM: studentId}
+let managerPins = loadData('mess_pins',{});       // {studentId: hashedPin}
+let menu        = loadData('mess_menu',{});
+
+// ═══════════ AUTH STATE (session only) ═══════════
+let isManagerLoggedIn = false;
+let authPendingStudentId = null;
+
+function hashPin(pin){
+  let h=0;
+  for(let i=0;i<pin.length;i++){h=((h<<5)-h)+pin.charCodeAt(i);h|=0;}
+  return String(h);
+}
+
+// ═══════════ MONTHS ═══════════
+let currentMonth = loadData('mess_currentMonth', getTodayMonth());
+function getTodayMonth(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;}
+function getMonthList(){const ms=[];let d=new Date(2024,0,1);const e=new Date(2027,11,1);while(d<=e){ms.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);d.setMonth(d.getMonth()+1);}return ms;}
+function formatMonth(ym){const[y,m]=ym.split('-');return new Date(+y,+m-1).toLocaleString('en-IN',{month:'long',year:'numeric'});}
+
+function initMonthSelect(){
+  const ms=getMonthList();
+  ['monthSelect','mgr-month'].forEach(id=>{
+    const el=document.getElementById(id); el.innerHTML='';
+    ms.forEach(m=>el.add(new Option(formatMonth(m),m)));
+    el.value=currentMonth;
+  });
+}
+
+function changeMonth(){
+  currentMonth=document.getElementById('monthSelect').value;
+  saveData('mess_currentMonth',currentMonth);
+  isManagerLoggedIn=false; // logout on month change
+  renderAll();
+}
+
+// ═══════════ TOAST ═══════════
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+// ═══════════ OPEN MANAGER LOGIN ═══════════
+function openManagerLogin(){
+  // CASE 1: No students and no admin PIN yet → first-time setup
+  if(students.length === 0 && !managerPins['__admin__']){
+    showSetPinModal('__admin__',
+      '👋 Welcome! No students registered yet. Create an Admin PIN to get started — you can then add students and assign a monthly manager.');
+    return;
+  }
+
+  // CASE 2: Admin PIN exists but no manager assigned for this month
+  const sid = managers[currentMonth];
+  if(!sid){
+    if(managerPins['__admin__']){
+      showPinLogin('Admin PIN required to manage this month');
+    } else {
+      showSetPinModal('__admin__','Create an Admin PIN to get started.');
+    }
+    return;
+  }
+
+  // CASE 3: Manager assigned but not found in student list (deleted?)
+  const student = students.find(s=>s.id===sid);
+  if(!student){
+    if(managerPins['__admin__']){
+      showPinLogin('Manager not found. Enter Admin PIN to continue.');
+    } else {
+      toast('Assigned manager was removed. Please re-assign a manager.');
+    }
+    return;
+  }
+
+  // CASE 4: Manager found, no PIN yet → let them set one
+  if(!managerPins[sid]){
+    showSetPinModal(sid,
+      `Hi ${student.name}! You are the mess manager for ${formatMonth(currentMonth)}. Set a 4-digit PIN to secure your access.`);
+    return;
+  }
+
+  // CASE 5: Manager found, has PIN → login
+  showPinLogin(`Enter ${student.name}'s PIN for ${formatMonth(currentMonth)}`);
+}
+
+function showSetPinModal(pendingId, desc){
+  authPendingStudentId = pendingId;
+  document.getElementById('set-pin-desc').textContent = desc;
+  document.getElementById('new-pin-input').value = '';
+  document.getElementById('confirm-pin-input').value = '';
+  document.getElementById('set-pin-error').textContent = '';
+  document.getElementById('set-pin-modal').classList.add('open');
+  setTimeout(()=>document.getElementById('new-pin-input').focus(), 80);
+}
+
+function showPinLogin(desc){
+  document.getElementById('auth-desc').textContent = desc;
+  document.getElementById('auth-error').textContent = '';
+  clearPins();
+  document.getElementById('auth-overlay').classList.add('open');
+  setTimeout(()=>document.getElementById('p0').focus(), 80);
+}
+
+function saveManagerPin(){
+  const np=document.getElementById('new-pin-input').value.trim();
+  const cp=document.getElementById('confirm-pin-input').value.trim();
+  const err=document.getElementById('set-pin-error');
+  if(!/^\d{4}$/.test(np)){err.textContent='PIN must be exactly 4 digits';return;}
+  if(np!==cp){err.textContent='PINs do not match. Try again.';return;}
+  managerPins[authPendingStudentId]=hashPin(np);
+  saveData('mess_pins',managerPins);
+  document.getElementById('set-pin-modal').classList.remove('open');
+  isManagerLoggedIn=true;
+  renderAll();
+  const isAdmin = authPendingStudentId==='__admin__';
+  toast(isAdmin ? 'Admin PIN set! Add students and assign a manager.' : 'PIN set! You are now logged in as manager 🎉');
+}
+
+function submitAuth(){
+  const pin=[0,1,2,3].map(i=>document.getElementById('p'+i).value).join('');
+  if(pin.length<4){document.getElementById('auth-error').textContent='Enter all 4 digits';return;}
+
+  // Try current month's manager PIN first, then admin PIN
+  const sid=managers[currentMonth];
+  const managerHash = sid ? managerPins[sid] : null;
+  const adminHash = managerPins['__admin__'];
+  const inputHash = hashPin(pin);
+
+  if(managerHash && inputHash===managerHash){
+    document.getElementById('auth-overlay').classList.remove('open');
+    isManagerLoggedIn=true;
+    renderAll();
+    toast('Logged in as manager ✓');
+  } else if(adminHash && inputHash===adminHash){
+    document.getElementById('auth-overlay').classList.remove('open');
+    isManagerLoggedIn=true;
+    renderAll();
+    toast('Logged in as Admin ✓');
+  } else {
+    document.getElementById('auth-error').textContent='Wrong PIN. Try again.';
+    clearPins();
+    document.getElementById('p0').focus();
+  }
+}
+
+function closeAuth(){document.getElementById('auth-overlay').classList.remove('open');clearPins();}
+function clearPins(){[0,1,2,3].forEach(i=>document.getElementById('p'+i).value='');}
+function logoutManager(){isManagerLoggedIn=false;renderAll();toast('Logged out');}
+
+function pinInput(i){
+  const v=document.getElementById('p'+i).value;
+  if(v&&i<3) document.getElementById('p'+(i+1)).focus();
+  if(i===3&&v) submitAuth();
+}
+function pinKey(e,i){
+  if(e.key==='Backspace'&&!document.getElementById('p'+i).value&&i>0) document.getElementById('p'+(i-1)).focus();
+  if(e.key==='Enter') submitAuth();
+}
+
+// ═══════════ ROLE BANNER ═══════════
+function updateRoleBanner(){
+  const banner=document.getElementById('role-banner');
+  const sid=managers[currentMonth];
+  const s=sid?students.find(x=>x.id===sid):null;
+  const hasPIN=sid?!!managerPins[sid]:false;
+  document.getElementById('banner-mgr-name').textContent=s?`Manager: ${s.name}`:'No manager assigned';
+
+  if(isManagerLoggedIn){
+    banner.className='manager';
+    document.getElementById('banner-icon').textContent='✅';
+    const loggedInLabel = sid === '__admin__' ? 'Admin' : (s?.name||'Manager');
+    document.getElementById('banner-text').textContent=`Logged in as ${loggedInLabel}`;
+    document.getElementById('banner-login-btn').style.display='none';
+    document.getElementById('banner-logout-btn').style.display='';
+  } else {
+    banner.className='viewer';
+    document.getElementById('banner-icon').textContent='👁';
+    document.getElementById('banner-text').textContent='Viewing as Guest — read-only';
+    document.getElementById('banner-login-btn').style.display='';
+    // Smart label
+    const noStudents = students.length === 0 && !managerPins['__admin__'];
+    const btnLabel = noStudents ? 'First-Time Setup' : (hasPIN ? 'Manager Login' : (sid ? 'Set Manager PIN' : 'Admin Login'));
+    document.getElementById('banner-login-btn').textContent = btnLabel;
+    document.getElementById('banner-logout-btn').style.display='none';
+  }
+}
+
+// ═══════════ NAVIGATION ═══════════
+const PAGES=['dashboard','students','payments','attendance','inventory','menu','managers','leaves'];
+function showPage(name){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  document.querySelectorAll('.nav-item')[PAGES.indexOf(name)].classList.add('active');
+  if(name==='menu') renderMenuPage();
+}
+
+// ═══════════ STUDENTS ═══════════
+function addStudent(){
+  if(!isManagerLoggedIn){toast('🔒 Manager login required');return;}
+  const name=document.getElementById('s-name').value.trim();
+  const room=document.getElementById('s-room').value.trim();
+  const phone=document.getElementById('s-phone').value.trim();
+  if(!name){toast('Enter student name');return;}
+  students.push({id:Date.now(),name,room,phone,joined:new Date().toLocaleDateString('en-IN')});
+  saveData('mess_students',students);
+  document.getElementById('s-name').value='';
+  document.getElementById('s-room').value='';
+  document.getElementById('s-phone').value='';
+  renderStudents(); renderDashboard();
+  toast(`${name} added!`);
+}
+
+function removeStudent(id){
+  if(!isManagerLoggedIn){toast('🔒 Manager login required');return;}
+  if(!confirm('Remove this student?')) return;
+  students=students.filter(s=>s.id!==id);
+  saveData('mess_students',students);
+  renderStudents(); renderDashboard();
+  toast('Student removed');
+}
+
+// ═══════════════════════════════════════════════════
+// PAYMENT SCREENSHOTS
+// ═══════════════════════════════════════════════════
+// { 'YYYY-MM': [ {id, studentId, dataUrl, note, uploadedAt, status:'pending'|'approved'} ] }
+let screenshots = loadData('mess_screenshots', {});
+let _ssPendingData = null; // temp hold before confirm
+let _ssvCurrentId  = null; // for modal actions
+
+function getScreenshotsForMonth(month) {
+  return screenshots[month] || [];
+}
+
+function getScreenshotForStudent(month, sid) {
+  return getScreenshotsForMonth(month).find(s => s.studentId === sid) || null;
+}
+
+function pendingScreenshotCount() {
+  return getScreenshotsForMonth(currentMonth).filter(s => s.status === 'pending').length;
+}
+
+// ── UPLOAD FLOW (no login needed)
+function handleScreenshotUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const sid = +document.getElementById('ss-student-sel').value;
+  if (!sid) { toast('Please select your name first'); e.target.value=''; return; }
+  const student = students.find(s => s.id === sid);
+  if (!student) return;
+
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    _ssPendingData = { studentId: sid, dataUrl: ev.target.result };
+    // show preview
+    document.getElementById('ss-preview-img').src = ev.target.result;
+    document.getElementById('ss-preview-name').textContent = student.name + (student.room ? ' · Room ' + student.room : '');
+    const note = document.getElementById('ss-note').value.trim();
+    document.getElementById('ss-preview-note').textContent = note || 'No note added';
+    document.getElementById('ss-preview-time').textContent = new Date().toLocaleString('en-IN');
+    document.getElementById('ss-upload-preview').style.display = 'block';
+    document.getElementById('ss-upload-box').style.opacity = '0.5';
+    document.getElementById('ss-success-msg').style.display = 'none';
+  };
+  reader.readAsDataURL(file);
+}
+
+function confirmScreenshotUpload() {
+  if (!_ssPendingData) return;
+  const { studentId, dataUrl } = _ssPendingData;
+  const note = document.getElementById('ss-note').value.trim();
+  if (!screenshots[currentMonth]) screenshots[currentMonth] = [];
+  // Remove any existing screenshot for this student this month
+  screenshots[currentMonth] = screenshots[currentMonth].filter(s => s.studentId !== studentId);
+  screenshots[currentMonth].push({
+    id: Date.now(),
+    studentId,
+    dataUrl,
+    note,
+    uploadedAt: new Date().toLocaleString('en-IN'),
+    status: 'pending'
+  });
+  saveData('mess_screenshots', screenshots);
+  _ssPendingData = null;
+  // Reset UI
+  document.getElementById('ss-upload-preview').style.display = 'none';
+  document.getElementById('ss-upload-box').style.opacity = '1';
+  document.getElementById('ss-file-input').value = '';
+  document.getElementById('ss-note').value = '';
+  document.getElementById('ss-student-sel').value = '';
+  document.getElementById('ss-success-msg').style.display = 'block';
+  setTimeout(() => document.getElementById('ss-success-msg').style.display = 'none', 4000);
+  renderStudents();
+  toast('Screenshot submitted ✓');
+}
+
+function cancelScreenshotUpload() {
+  _ssPendingData = null;
+  document.getElementById('ss-upload-preview').style.display = 'none';
+  document.getElementById('ss-upload-box').style.opacity = '1';
+  document.getElementById('ss-file-input').value = '';
+}
+
+// ── VIEW MODAL
+function openSSModal(ssId) {
+  const ss = getScreenshotsForMonth(currentMonth).find(s => s.id === ssId);
+  if (!ss) return;
+  const student = students.find(s => s.id === ss.studentId);
+  _ssvCurrentId = ssId;
+  document.getElementById('ssv-img').src = ss.dataUrl;
+  document.getElementById('ssv-name').textContent = student ? student.name : '(unknown)';
+  document.getElementById('ssv-meta').textContent = 'Uploaded: ' + ss.uploadedAt + ' · ' + (ss.status === 'approved' ? '✅ Approved' : '⏳ Pending Review');
+  document.getElementById('ssv-note').textContent = ss.note ? '📝 ' + ss.note : '';
+  // Manager controls
+  document.getElementById('ssv-approve-btn').style.display = (isManagerLoggedIn && ss.status === 'pending') ? '' : 'none';
+  document.getElementById('ssv-delete-btn').style.display = isManagerLoggedIn ? '' : 'none';
+  document.getElementById('ss-view-modal').classList.add('open');
+}
+
+function closeSSModal() {
+  document.getElementById('ss-view-modal').classList.remove('open');
+  _ssvCurrentId = null;
+}
+
+function approveFromModal() {
+  if (!isManagerLoggedIn || !_ssvCurrentId) return;
+  const ss = getScreenshotsForMonth(currentMonth).find(s => s.id === _ssvCurrentId);
+  if (!ss) return;
+  ss.status = 'approved';
+  saveData('mess_screenshots', screenshots);
+  // Also mark payment as paid
+  ensurePayments(currentMonth);
+  payments[currentMonth][ss.studentId] = { paid: true, date: new Date().toLocaleDateString('en-IN') };
+  saveData('mess_payments', payments);
+  closeSSModal();
+  renderStudents();
+  renderStudentsSSSelect();
+  renderPayments();
+  renderDashboard();
+  toast('Payment approved & marked as paid ✓');
+}
+
+function deleteSSFromModal() {
+  if (!isManagerLoggedIn || !_ssvCurrentId) return;
+  if (!confirm('Delete this screenshot?')) return;
+  screenshots[currentMonth] = screenshots[currentMonth].filter(s => s.id !== _ssvCurrentId);
+  saveData('mess_screenshots', screenshots);
+  closeSSModal();
+  renderStudents();
+  toast('Screenshot deleted');
+}
+
+// Also update renderStudents to populate the student select for screenshot upload
+function renderStudentsSSSelect() {
+  const sel = document.getElementById('ss-student-sel');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">— Select Your Name —</option>' +
+    students.map(s => `<option value="${s.id}">${s.name}${s.room ? ' · Room ' + s.room : ''}</option>`).join('');
+}
+
+function renderStudents(){
+  document.getElementById('students-add-card').style.display=isManagerLoggedIn?'':'none';
+  const mgr=isManagerLoggedIn;
+
+  // Populate screenshot student select
+  renderStudentsSSSelect();
+
+  const tb=document.getElementById('students-table');
+  if(!students.length){
+    tb.innerHTML=`<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:32px">No students registered${mgr?' — add one above':''}</td></tr>`;
+    // also update action col header
+    if(document.getElementById('students-act-th')) document.getElementById('students-act-th').textContent = mgr ? 'Action' : '';
+    return;
+  }
+  if(document.getElementById('students-act-th')) document.getElementById('students-act-th').textContent = mgr ? 'Action' : '';
+
+  tb.innerHTML=students.map((s,i)=>{
+    const ss = getScreenshotForStudent(currentMonth, s.id);
+    let ssCell = '<span style="font-size:12px;color:var(--muted)">—</span>';
+    if (ss) {
+      const statusColor = ss.status === 'approved' ? 'var(--accent)' : 'var(--warning)';
+      const statusLabel = ss.status === 'approved' ? '✅ Approved' : '⏳ Pending';
+      ssCell = `<div style="display:flex;align-items:center;gap:8px">
+        <img src="${ss.dataUrl}" class="screenshot-thumb" onclick="openSSModal(${ss.id})" title="Click to view">
+        <div>
+          <div style="font-size:11px;font-weight:600;color:${statusColor}">${statusLabel}</div>
+          <div style="font-size:10px;color:var(--muted);margin-top:1px">${ss.uploadedAt.split(',')[0]}</div>
+          ${mgr && ss.status==='pending' ? `<button class="btn btn-success btn-sm" style="margin-top:4px;padding:3px 8px;font-size:11px" onclick="event.stopPropagation();_ssvCurrentId=${ss.id};approveFromModal()">Approve</button>` : ''}
+        </div>
+      </div>`;
+    }
+    return `<tr>
+      <td style="color:var(--muted);font-family:'DM Mono',monospace;font-size:12px">${i+1}</td>
+      <td style="font-weight:500">${s.name}</td><td>${s.room||'—'}</td>
+      <td style="font-family:'DM Mono',monospace;font-size:12px">${s.phone||'—'}</td>
+      <td style="color:var(--muted);font-size:12px">${s.joined}</td>
+      <td>${ssCell}</td>
+      <td>${mgr?`<button class="btn btn-danger btn-sm" onclick="removeStudent(${s.id})">Remove</button>`:'—'}</td>
+    </tr>`;
+  }).join('');
+
+  // update manager student select
+  const sel=document.getElementById('mgr-student');
+  sel.innerHTML='<option value="">— Select Student —</option>'+
+    students.map(s=>`<option value="${s.id}">${s.name} (Rm ${s.room||'?'})</option>`).join('');
+}
+
+// ═══════════ MESS FEE SETTING ═══════════
+function saveMessFee() {
+  if (!isManagerLoggedIn) { toast('🔒 Manager login required'); return; }
+  const val = parseFloat(document.getElementById('fee-input').value);
+  if (!val || val <= 0) { toast('Enter a valid fee amount'); return; }
+  setMessFee(val);
+  renderFeeSection();
+  renderPayments();
+  renderLeaves();
+  renderDashboard();
+  const lbl = document.getElementById('fee-saved-label');
+  lbl.style.display = 'inline';
+  setTimeout(() => lbl.style.display = 'none', 2000);
+  toast(`Fee set to ₹${val.toLocaleString('en-IN')} for ${formatMonth(currentMonth)}`);
+}
+
+function renderFeeSection() {
+  const mgr = isManagerLoggedIn;
+  const fee = MESS_FEE();
+  const hasFee = fee > 0;
+
+  // Manager sees edit card
+  document.getElementById('fee-setting-card').style.display = mgr ? '' : 'none';
+  // Everyone sees display card if fee is set
+  document.getElementById('fee-display-card').style.display = (!mgr && hasFee) ? '' : 'none';
+
+  if (mgr) {
+    document.getElementById('fee-input').value = hasFee ? fee : '';
+    document.getElementById('fee-month-label').textContent = formatMonth(currentMonth);
+    document.getElementById('fee-saved-label').style.display = 'none';
+  }
+  if (!mgr && hasFee) {
+    document.getElementById('fee-display-value').textContent = '₹' + fee.toLocaleString('en-IN');
+    document.getElementById('fee-display-month').textContent = formatMonth(currentMonth);
+  }
+
+  // Update payments page subtitle
+  const sub = document.getElementById('payments-fee-subtitle');
+  if (sub) sub.textContent = hasFee
+    ? `Monthly mess fee — ₹${fee.toLocaleString('en-IN')} per student`
+    : 'Monthly mess fee — not set yet';
+}
+
+// ═══════════ UPI / PAYMENT DETAILS ═══════════
+let upiDetails = loadData('mess_upi', {}); // { 'YYYY-MM': { name, upiId, phone, app, qrDataUrl } }
+
+function saveUpiDetails(){
+  if(!isManagerLoggedIn){toast('🔒 Manager login required');return;}
+  const name  = document.getElementById('upi-name').value.trim();
+  const upiId = document.getElementById('upi-id').value.trim();
+  const phone = document.getElementById('upi-phone').value.trim();
+  const app   = document.getElementById('upi-app').value;
+  const qrImg = document.getElementById('qr-preview-img');
+  const qrDataUrl = (qrImg && qrImg.src && qrImg.src.startsWith('data:')) ? qrImg.src : (upiDetails[currentMonth]?.qrDataUrl||'');
+  if(!name && !upiId){toast('Enter at least a name or UPI ID');return;}
+  upiDetails[currentMonth]={name,upiId,phone,app,qrDataUrl};
+  saveData('mess_upi',upiDetails);
+  renderUpiSection();
+  toast('Payment details saved ✓');
+}
+
+function clearUpiDetails(){
+  if(!isManagerLoggedIn) return;
+  if(!confirm('Clear all payment details for this month?')) return;
+  delete upiDetails[currentMonth];
+  saveData('mess_upi',upiDetails);
+  document.getElementById('upi-name').value='';
+  document.getElementById('upi-id').value='';
+  document.getElementById('upi-phone').value='';
+  document.getElementById('qr-preview').style.display='none';
+  renderUpiSection();
+  toast('Payment details cleared');
+}
+
+function previewQR(e){
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=function(ev){
+    document.getElementById('qr-preview-img').src=ev.target.result;
+    document.getElementById('qr-preview').style.display='block';
+  };
+  reader.readAsDataURL(file);
+}
+
+function copyToClipboard(text){
+  navigator.clipboard.writeText(text).then(()=>toast('Copied!')).catch(()=>toast('Could not copy'));
+}
+
+function renderUpiSection(){
+  const mgr=isManagerLoggedIn;
+  const d=upiDetails[currentMonth];
+
+  // Show/hide edit card
+  document.getElementById('upi-edit-card').style.display=mgr?'':'none';
+
+  // Populate edit fields if manager
+  if(mgr && d){
+    document.getElementById('upi-name').value=d.name||'';
+    document.getElementById('upi-id').value=d.upiId||'';
+    document.getElementById('upi-phone').value=d.phone||'';
+    if(d.app) document.getElementById('upi-app').value=d.app;
+    if(d.qrDataUrl){
+      document.getElementById('qr-preview-img').src=d.qrDataUrl;
+      document.getElementById('qr-preview').style.display='block';
+    }
+  }
+
+  // Display card
+  const dispEl=document.getElementById('upi-info-display');
+  if(!d || (!d.name && !d.upiId)){
+    dispEl.innerHTML=`<p style="color:var(--muted);font-size:13px">${mgr?'No payment details set yet. Fill in the form below.':'No payment details set by the manager yet.'}</p>`;
+  } else {
+    dispEl.innerHTML=`
+      ${d.name?`<div class="upi-detail-row"><div class="upi-detail-icon">👤</div><div style="flex:1"><div class="upi-detail-label">Manager Name</div><div class="upi-detail-value">${d.name}</div></div></div>`:''}
+      ${d.app?`<div class="upi-detail-row"><div class="upi-detail-icon">📱</div><div style="flex:1"><div class="upi-detail-label">UPI App</div><div class="upi-detail-value">${d.app}</div></div></div>`:''}
+      ${d.upiId?`<div class="upi-detail-row"><div class="upi-detail-icon">💳</div><div style="flex:1"><div class="upi-detail-label">UPI ID</div><div class="upi-detail-value" style="font-family:'DM Mono',monospace;font-size:13px">${d.upiId}</div></div><button class="upi-copy-btn" onclick="copyToClipboard('${d.upiId}')">Copy</button></div>`:''}
+      ${d.phone?`<div class="upi-detail-row"><div class="upi-detail-icon">📞</div><div style="flex:1"><div class="upi-detail-label">Phone / WhatsApp</div><div class="upi-detail-value" style="font-family:'DM Mono',monospace;font-size:13px">${d.phone}</div></div><button class="upi-copy-btn" onclick="copyToClipboard('${d.phone}')">Copy</button></div>`:''}
+      <div style="margin-top:10px;padding:10px 12px;background:var(--accent-light);border-radius:8px;font-size:12px;color:var(--accent);font-weight:500">
+        💰 Send ₹${MESS_FEE() > 0 ? MESS_FEE().toLocaleString('en-IN') : '(fee not set)'} and show payment screenshot to manager
+      </div>`;
+  }
+
+  // QR display
+  const qrArea=document.getElementById('qr-display-area');
+  if(d?.qrDataUrl){
+    qrArea.innerHTML=`<img src="${d.qrDataUrl}" style="max-width:180px;max-height:180px;object-fit:contain;border-radius:8px;border:1px solid var(--border);padding:6px">`;
+  } else {
+    qrArea.innerHTML=`<div style="text-align:center;color:var(--muted)"><div style="font-size:32px;margin-bottom:8px">📷</div><p style="font-size:13px">${mgr?'Upload QR code below':'No QR code uploaded'}</p></div>`;
+  }
+}
+
+// ═══════════ PAYMENTS ═══════════
+function ensurePayments(month){
+  if(!payments[month]) payments[month]={};
+  students.forEach(s=>{if(!payments[month][s.id]) payments[month][s.id]={paid:false,date:''};});
+}
+
+function togglePayment(sid){
+  if(!isManagerLoggedIn){toast('🔒 Manager login required');return;}
+  ensurePayments(currentMonth);
+  const p=payments[currentMonth][sid];
+  p.paid=!p.paid; p.date=p.paid?new Date().toLocaleDateString('en-IN'):'';
+  saveData('mess_payments',payments);
+  renderPayments(); renderDashboard();
+  toast(p.paid?'Marked as paid ✓':'Marked as unpaid');
+}
+
+function markAllPaid(){
+  if(!isManagerLoggedIn) return;
+  ensurePayments(currentMonth);
+  students.forEach(s=>{payments[currentMonth][s.id]={paid:true,date:new Date().toLocaleDateString('en-IN')};});
+  saveData('mess_payments',payments);
+  renderPayments(); renderDashboard();
+  toast('All marked as paid!');
+}
+
+function renderPayments(){
+  ensurePayments(currentMonth);
+  renderFeeSection();
+  renderUpiSection();
+  const mp=payments[currentMonth];
+  const mgr=isManagerLoggedIn;
+  document.getElementById('mark-all-paid-btn').style.display=mgr?'':'none';
+  const tb=document.getElementById('payments-table');
+  if(!students.length){tb.innerHTML=`<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:32px">No students registered</td></tr>`;return;}
+  const paid=students.filter(s=>mp[s.id]?.paid).length;
+  const _f = MESS_FEE();
+  const pendingSS = pendingScreenshotCount();
+  const pendingSSText = pendingSS > 0 ? ` · ${pendingSS} screenshot${pendingSS>1?'s':''} awaiting review` : '';
+  document.getElementById('payment-summary-text').textContent = (_f > 0
+    ? `${paid} of ${students.length} paid · ₹${(paid*_f).toLocaleString('en-IN')} collected`
+    : `${paid} of ${students.length} paid`) + pendingSSText;
+  tb.innerHTML=students.map(s=>{
+    const p=mp[s.id]||{paid:false,date:''};
+    const ded = totalLeaveDeductionForStudent(s.id);
+    const _f2 = MESS_FEE();
+    const netFee = Math.max(0, _f2 - ded);
+    return `<tr>
+      <td style="font-weight:500">${s.name}</td><td>${s.room||'—'}</td>
+      <td style="font-family:'DM Mono',monospace">
+        ${_f2 <= 0 ? '<span style="color:var(--muted);font-size:12px">Fee not set</span>' :
+          ded > 0
+          ? `<span style="text-decoration:line-through;color:var(--muted);font-size:12px">₹${_f2.toLocaleString('en-IN')}</span>
+             <span style="color:var(--accent);margin-left:6px">₹${netFee.toLocaleString('en-IN')}</span>
+             <span style="font-size:10px;color:var(--danger);display:block;margin-top:1px">−₹${ded.toLocaleString('en-IN')} leave</span>`
+          : `₹${_f2.toLocaleString('en-IN')}`}
+      </td>
+      <td><span class="badge ${p.paid?'badge-green':'badge-red'}">${p.paid?'Paid':'Pending'}</span></td>
+      <td style="color:var(--muted);font-size:12px">${p.date||'—'}</td>
+      <td>${mgr?`<button class="btn btn-sm ${p.paid?'btn-outline':'btn-success'}" onclick="togglePayment(${s.id})">${p.paid?'Undo':'Mark Paid'}</button>`:'—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ═══════════ ATTENDANCE ═══════════
+function ensureAttendance(month){
+  if(!attendance[month]) attendance[month]={};
+  students.forEach(s=>{if(attendance[month][s.id]===undefined) attendance[month][s.id]=true;});
+}
+
+function toggleAttendance(sid){
+  if(!isManagerLoggedIn){toast('🔒 Manager login required');return;}
+  ensureAttendance(currentMonth);
+  attendance[currentMonth][sid]=!attendance[currentMonth][sid];
+  saveData('mess_attendance',attendance);
+  renderAttendance(); renderDashboard();
+}
+
+function renderAttendance(){
+  ensureAttendance(currentMonth);
+  const ma=attendance[currentMonth];
+  const mgr=isManagerLoggedIn;
+  document.getElementById('att-notice').style.display=mgr?'none':'flex';
+  if(!students.length){document.getElementById('attendance-grid').innerHTML=`<p style="color:var(--muted);padding:20px">No students registered</p>`;return;}
+  const pc=students.filter(s=>ma[s.id]).length;
+  document.getElementById('att-count').textContent=`${pc} present`;
+  document.getElementById('attendance-grid').innerHTML=students.map(s=>{
+    const present=!!ma[s.id];
+    return `<div class="att-card ${present?'present':'absent'} ${mgr?'clickable':''}" ${mgr?`onclick="toggleAttendance(${s.id})"`:''}>
+      <div><div class="att-name">${s.name}</div><div style="font-size:11px;color:var(--muted);margin-top:2px">Rm ${s.room||'?'}</div></div>
+      <div class="att-toggle">${present?'✓':''}</div>
+    </div>`;
+  }).join('');
+}
+
+// ═══════════ INVENTORY ═══════════
+function addInventory(){
+  if(!isManagerLoggedIn){toast('🔒 Manager login required');return;}
+  const name=document.getElementById('inv-name').value.trim();
+  const qty=+document.getElementById('inv-qty').value;
+  const unit=document.getElementById('inv-unit').value;
+  const cost=+document.getElementById('inv-cost').value;
+  if(!name){toast('Enter item name');return;}
+  if(!inventory[currentMonth]) inventory[currentMonth]=[];
+  inventory[currentMonth].push({id:Date.now(),name,qty,unit,cost});
+  saveData('mess_inventory',inventory);
+  document.getElementById('inv-name').value='';
+  document.getElementById('inv-qty').value='';
+  document.getElementById('inv-cost').value='';
+  renderInventory(); toast(`${name} added`);
+}
+
+function updateInvQty(month,id,delta){
+  if(!isManagerLoggedIn){toast('🔒 Manager login required');return;}
+  const item=inventory[month]?.find(i=>i.id===id);
+  if(!item) return;
+  item.qty=Math.max(0,item.qty+delta);
+  saveData('mess_inventory',inventory); renderInventory();
+}
+
+function removeInvItem(month,id){
+  if(!isManagerLoggedIn){toast('🔒 Manager login required');return;}
+  inventory[month]=inventory[month].filter(i=>i.id!==id);
+  saveData('mess_inventory',inventory); renderInventory(); toast('Item removed');
+}
+
+function renderInventory(){
+  const mgr=isManagerLoggedIn;
+  document.getElementById('inv-add-card').style.display=mgr?'':'none';
+  document.getElementById('inv-notice').style.display=mgr?'none':'flex';
+  const items=inventory[currentMonth]||[];
+  const grid=document.getElementById('inv-grid');
+  if(!items.length){
+    grid.innerHTML=`<div class="empty"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg><p>No inventory items this month</p></div>`;
+    return;
+  }
+  grid.innerHTML=items.map(item=>`<div class="inv-item">
+    <div class="inv-item-name">${item.name}</div>
+    <div class="inv-item-qty">${item.qty} <span class="inv-item-unit">${item.unit}</span></div>
+    ${item.cost?`<div style="font-size:12px;color:var(--muted);margin-top:2px">₹${item.cost.toLocaleString('en-IN')}</div>`:''}
+    ${mgr?`<div class="inv-actions">
+      <button class="btn btn-outline btn-sm" onclick="updateInvQty('${currentMonth}',${item.id},-1)">−</button>
+      <button class="btn btn-outline btn-sm" onclick="updateInvQty('${currentMonth}',${item.id},+1)">+</button>
+      <button class="btn btn-danger btn-sm" onclick="removeInvItem('${currentMonth}',${item.id})">✕</button>
+    </div>`:''}
+  </div>`).join('');
+}
+
+// ═══════════ MENU ═══════════
+const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const MEALS=[
+  {key:'breakfast',label:'Breakfast',time:'7:30 – 9:00 AM',icon:'🌅',color:'#fff7ed'},
+  {key:'lunch',label:'Lunch',time:'12:30 – 2:00 PM',icon:'☀️',color:'#f0fdf4'},
+  {key:'snacks',label:'Snacks',time:'5:00 – 6:00 PM',icon:'🍵',color:'#fef3e2'},
+  {key:'dinner',label:'Dinner',time:'8:00 – 9:30 PM',icon:'🌙',color:'#f0f4ff'},
+];
+let activeMenuDay='Monday';
+
+function ensureMenu(month,day){
+  if(!menu[month]) menu[month]={};
+  if(!menu[month][day]) menu[month][day]={breakfast:[],lunch:[],snacks:[],dinner:[]};
+}
+
+function renderMenuPage(){
+  const mgr=isManagerLoggedIn;
+  document.getElementById('menu-subtitle').textContent=`Weekly meal plan for ${formatMonth(currentMonth)}`;
+  document.getElementById('menu-notice').style.display=mgr?'none':'flex';
+  document.getElementById('day-tabs').innerHTML=DAYS.map(d=>
+    `<div class="day-tab ${d===activeMenuDay?'active':''}" onclick="setMenuDay('${d}')">${d.slice(0,3)}</div>`
+  ).join('');
+  renderMenuDay();
+}
+
+function setMenuDay(day){activeMenuDay=day;renderMenuPage();}
+
+function renderMenuDay(){
+  ensureMenu(currentMonth,activeMenuDay);
+  const dayData=menu[currentMonth][activeMenuDay];
+  const mgr=isManagerLoggedIn;
+  document.getElementById('menu-day-panel').innerHTML=`
+    <div style="font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:14px">${activeMenuDay}</div>
+    <div class="meal-grid">
+      ${MEALS.map(m=>`<div class="meal-card">
+        <div class="meal-card-header">
+          <div class="meal-icon" style="background:${m.color}">${m.icon}</div>
+          <div><h4>${m.label}</h4><span>${m.time}</span></div>
+        </div>
+        <ul class="meal-items-list">
+          ${(dayData[m.key]||[]).length===0
+            ?`<li style="color:var(--muted);font-size:13px;border:none">No items added</li>`
+            :(dayData[m.key]||[]).map((item,i)=>`<li><span>${item}</span>${mgr?`<button class="remove-meal-item" onclick="removeMealItem('${m.key}',${i})">✕</button>`:''}</li>`).join('')}
+        </ul>
+        ${mgr?`<div class="add-meal-item-row">
+          <input type="text" id="input-${m.key}" placeholder="Add item…" onkeydown="if(event.key==='Enter') addMealItem('${m.key}')">
+          <button onclick="addMealItem('${m.key}')">Add</button>
+        </div>`:''}
+      </div>`).join('')}
+    </div>`;
+}
+
+function addMealItem(mealKey){
+  if(!isManagerLoggedIn) return;
+  const input=document.getElementById(`input-${mealKey}`);
+  const val=input.value.trim(); if(!val) return;
+  ensureMenu(currentMonth,activeMenuDay);
+  menu[currentMonth][activeMenuDay][mealKey].push(val);
+  saveData('mess_menu',menu); input.value=''; renderMenuDay();
+  toast(`Added to ${mealKey}`);
+}
+
+function removeMealItem(mealKey,idx){
+  if(!isManagerLoggedIn) return;
+  ensureMenu(currentMonth,activeMenuDay);
+  menu[currentMonth][activeMenuDay][mealKey].splice(idx,1);
+  saveData('mess_menu',menu); renderMenuDay();
+}
+
+// ═══════════ MANAGERS ═══════════
+function assignManager(){
+  if(!isManagerLoggedIn){toast('🔒 Manager login required');return;}
+  const month=document.getElementById('mgr-month').value;
+  const sid=+document.getElementById('mgr-student').value;
+  if(!sid){toast('Select a student');return;}
+  managers[month]=sid;
+  saveData('mess_managers',managers);
+  renderManagers(); renderManagerDisplay(); updateRoleBanner();
+  toast('Manager assigned! They can set their PIN when they first login.');
+}
+
+function renderManagers(){
+  const mgr=isManagerLoggedIn;
+  document.getElementById('mgr-add-card').style.display=mgr?'':'none';
+  document.getElementById('mgr-notice').style.display=mgr?'none':'flex';
+  const tb=document.getElementById('managers-table');
+  const entries=Object.entries(managers).sort((a,b)=>b[0].localeCompare(a[0]));
+  if(!entries.length){tb.innerHTML=`<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:32px">No managers assigned yet</td></tr>`;return;}
+  tb.innerHTML=entries.map(([month,sid])=>{
+    const s=students.find(x=>x.id===sid);
+    const hasPIN=!!managerPins[sid];
+    return `<tr>
+      <td style="font-weight:500">${formatMonth(month)}</td>
+      <td>${s?s.name:'(removed)'}</td>
+      <td>${s?(s.room||'—'):'—'}</td>
+      <td><span class="badge ${hasPIN?'badge-green':'badge-yellow'}">${hasPIN?'PIN Set':'PIN Not Set'}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderManagerDisplay(){
+  const sid=managers[currentMonth];
+  const s=sid?students.find(x=>x.id===sid):null;
+  document.getElementById('managerName').textContent=s?s.name:'Not assigned';
+}
+
+// ═══════════ DASHBOARD ═══════════
+function renderDashboard(){
+  document.getElementById('dash-title').textContent=formatMonth(currentMonth);
+  ensurePayments(currentMonth);
+  const mp=payments[currentMonth];
+  const total=students.length;
+  const paidCount=students.filter(s=>mp[s.id]?.paid).length;
+  const pendingCount=total-paidCount;
+  document.getElementById('stat-total').textContent=total;
+  document.getElementById('stat-paid').textContent=paidCount;
+  const _fee = MESS_FEE();
+  document.getElementById('stat-paid-amt').textContent= _fee > 0 ? `₹${(paidCount*_fee).toLocaleString('en-IN')} collected` : `${paidCount} paid`;
+  document.getElementById('stat-pending').textContent=pendingCount;
+  document.getElementById('stat-pending-amt').textContent= _fee > 0 ? `₹${(pendingCount*_fee).toLocaleString('en-IN')} due` : `${pendingCount} pending`;
+  ensureAttendance(currentMonth);
+  document.getElementById('stat-present').textContent=students.filter(s=>attendance[currentMonth][s.id]).length;
+  const pendingS=students.filter(s=>!mp[s.id]?.paid);
+  const tb=document.getElementById('dash-pending-table');
+  const mgr=isManagerLoggedIn;
+  if(!pendingS.length){
+    tb.innerHTML=`<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px">No pending payments 🎉</td></tr>`;
+  } else {
+    tb.innerHTML=pendingS.map(s=>`<tr>
+      <td style="font-weight:500">${s.name}</td><td>${s.room||'—'}</td>
+      <td><span class="badge badge-red">Pending</span></td>
+      <td>${mgr?`<button class="btn btn-success btn-sm" onclick="togglePayment(${s.id})">Mark Paid</button>`:'—'}</td>
+    </tr>`).join('');
+  }
+}
+
+// ═══════════ RENDER ALL ═══════════
+// ═══════════════════════════════════════════════════
+// LEAVES
+// ═══════════════════════════════════════════════════
+let leaves = loadData('mess_leaves', {}); // { 'YYYY-MM': [ {id, studentId, from, to, meal, reason} ] }
+
+const MEAL_LABELS = {
+  'all':              'All Meals',
+  'breakfast':        'Breakfast',
+  'lunch':            'Lunch',
+  'dinner':           'Dinner',
+  'breakfast+lunch':  'Breakfast + Lunch',
+  'lunch+dinner':     'Lunch + Dinner',
+};
+
+// meal weight out of 3 meals per day
+const MEAL_WEIGHT = {
+  'all':             1.0,
+  'breakfast':       1/3,
+  'lunch':           1/3,
+  'dinner':          1/3,
+  'breakfast+lunch': 2/3,
+  'lunch+dinner':    2/3,
+};
+
+function countLeaveDays(from, to) {
+  const d1 = new Date(from), d2 = new Date(to);
+  if (isNaN(d1) || isNaN(d2) || d2 < d1) return 0;
+  return Math.round((d2 - d1) / 86400000) + 1;
+}
+
+function leaveDeduction(days, meal) {
+  // daily rate = MESS_FEE() / days in month
+  const [y, m] = currentMonth.split('-');
+  const daysInMonth = new Date(+y, +m, 0).getDate();
+  const dailyRate = MESS_FEE() / daysInMonth;
+  return Math.round(dailyRate * days * (MEAL_WEIGHT[meal] || 1));
+}
+
+function totalLeaveDeductionForStudent(sid) {
+  const list = (leaves[currentMonth] || []).filter(l => l.studentId === sid);
+  return list.reduce((sum, l) => {
+    const days = countLeaveDays(l.from, l.to);
+    return sum + leaveDeduction(days, l.meal);
+  }, 0);
+}
+
+function totalLeaveDaysForStudent(sid) {
+  const list = (leaves[currentMonth] || []).filter(l => l.studentId === sid);
+  return list.reduce((sum, l) => sum + countLeaveDays(l.from, l.to), 0);
+}
+
+// Live preview when dates/meal change
+function updateLeavePreview() {
+  const from  = document.getElementById('lv-from')?.value;
+  const to    = document.getElementById('lv-to')?.value;
+  const meal  = document.getElementById('lv-meal')?.value;
+  const prev  = document.getElementById('lv-calc-preview');
+  if (!prev) return;
+  if (from && to && meal) {
+    const days = countLeaveDays(from, to);
+    if (days > 0) {
+      const ded = leaveDeduction(days, meal);
+      prev.style.display = 'block';
+      const _lf = MESS_FEE();
+      prev.textContent = _lf > 0
+        ? `📅 ${days} day${days>1?'s':''} leave · Deduction: ₹${ded.toLocaleString('en-IN')} from ₹${_lf.toLocaleString('en-IN')} → Net fee: ₹${Math.max(0,_lf - ded).toLocaleString('en-IN')}`
+        : `📅 ${days} day${days>1?'s':''} leave — set the monthly fee to see deduction amount`;
+    } else {
+      prev.style.display = 'none';
+    }
+  } else {
+    prev.style.display = 'none';
+  }
+}
+
+function addLeave() {
+  if (!isManagerLoggedIn) { toast('🔒 Manager login required'); return; }
+  const sid    = +document.getElementById('lv-student').value;
+  const from   = document.getElementById('lv-from').value;
+  const to     = document.getElementById('lv-to').value;
+  const meal   = document.getElementById('lv-meal').value;
+  const reason = document.getElementById('lv-reason').value.trim();
+  if (!sid)   { toast('Select a student'); return; }
+  if (!from)  { toast('Select from date'); return; }
+  if (!to)    { toast('Select to date'); return; }
+  const days = countLeaveDays(from, to);
+  if (days <= 0) { toast('To date must be on or after From date'); return; }
+
+  // Check if leave dates fall within current month
+  const [y, mo] = currentMonth.split('-');
+  const monthStart = new Date(+y, +mo - 1, 1);
+  const monthEnd   = new Date(+y, +mo, 0);
+  const fromD = new Date(from), toD = new Date(to);
+  if (toD < monthStart || fromD > monthEnd) {
+    toast('Leave dates are outside the selected month');
+    return;
+  }
+
+  if (!leaves[currentMonth]) leaves[currentMonth] = [];
+  leaves[currentMonth].push({ id: Date.now(), studentId: sid, from, to, meal, reason });
+  saveData('mess_leaves', leaves);
+
+  document.getElementById('lv-student').value = '';
+  document.getElementById('lv-from').value = '';
+  document.getElementById('lv-to').value = '';
+  document.getElementById('lv-reason').value = '';
+  document.getElementById('lv-calc-preview').style.display = 'none';
+
+  renderLeaves();
+  renderPayments(); // update deducted fees
+  toast(`Leave added — ${days} day${days>1?'s':''}, ₹${leaveDeduction(days, meal).toLocaleString('en-IN')} deducted`);
+}
+
+function deleteLeave(id) {
+  if (!isManagerLoggedIn) { toast('🔒 Manager login required'); return; }
+  if (!confirm('Delete this leave entry?')) return;
+  leaves[currentMonth] = (leaves[currentMonth] || []).filter(l => l.id !== id);
+  saveData('mess_leaves', leaves);
+  renderLeaves();
+  renderPayments();
+  toast('Leave deleted');
+}
+
+function renderLeaves() {
+  const mgr = isManagerLoggedIn;
+  document.getElementById('leave-add-card').style.display = mgr ? '' : 'none';
+  document.getElementById('leave-notice').style.display   = mgr ? 'none' : 'flex';
+  document.getElementById('lv-month-label').textContent   = formatMonth(currentMonth);
+
+  // Populate student selects
+  const lvSel = document.getElementById('lv-student');
+  const filterSel = document.getElementById('lv-filter');
+  const prevFilter = filterSel.value;
+  lvSel.innerHTML = '<option value="">— Select Student —</option>' +
+    students.map(s => `<option value="${s.id}">${s.name} (Rm ${s.room||'?'})</option>`).join('');
+  filterSel.innerHTML = '<option value="">All Students</option>' +
+    students.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+  if (prevFilter) filterSel.value = prevFilter;
+
+  // Attach live preview listeners
+  ['lv-from','lv-to','lv-meal'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.oninput = updateLeavePreview;
+  });
+
+  // Summary cards
+  const summaryGrid = document.getElementById('leave-summary-grid');
+  if (!students.length) {
+    summaryGrid.innerHTML = '';
+  } else {
+    summaryGrid.innerHTML = students.map(s => {
+      const totalDays = totalLeaveDaysForStudent(s.id);
+      const totalDed  = totalLeaveDeductionForStudent(s.id);
+      const _lscFee = MESS_FEE();
+      const netFee    = Math.max(0, _lscFee - totalDed);
+      return `<div class="leave-summary-card">
+        <div class="lsc-name">${s.name}</div>
+        <div class="lsc-days">${totalDays} <span style="font-size:13px;font-weight:400;color:var(--muted)">days leave</span></div>
+        ${totalDed > 0 ? `<div class="lsc-ded">−₹${totalDed.toLocaleString('en-IN')} deducted</div>
+        ${_lscFee > 0 ? `<div class="lsc-fee">Net fee: ₹${netFee.toLocaleString('en-IN')}</div>` : ''}` :
+        `<div style="font-size:12px;color:var(--muted);margin-top:2px">No leave this month</div>`}
+      </div>`;
+    }).join('');
+  }
+
+  // Leave table
+  const filterVal = +filterSel.value || 0;
+  const allLeaves = (leaves[currentMonth] || [])
+    .filter(l => !filterVal || l.studentId === filterVal)
+    .sort((a,b) => a.from.localeCompare(b.from));
+
+  const tb = document.getElementById('leaves-table');
+  document.getElementById('lv-action-th').textContent = mgr ? 'Action' : '';
+
+  if (!allLeaves.length) {
+    tb.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:32px">No leave entries for ${formatMonth(currentMonth)}</td></tr>`;
+    return;
+  }
+
+  tb.innerHTML = allLeaves.map(l => {
+    const s    = students.find(x => x.id === l.studentId);
+    const days = countLeaveDays(l.from, l.to);
+    const ded  = leaveDeduction(days, l.meal);
+    const fromFmt = new Date(l.from + 'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short'});
+    const toFmt   = new Date(l.to   + 'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short'});
+    return `<tr>
+      <td style="font-weight:500">${s ? s.name : '(removed)'}</td>
+      <td style="font-family:'DM Mono',monospace;font-size:12px">${fromFmt}</td>
+      <td style="font-family:'DM Mono',monospace;font-size:12px">${toFmt}</td>
+      <td><span class="badge badge-yellow">${days} day${days>1?'s':''}</span></td>
+      <td style="font-size:12px">${MEAL_LABELS[l.meal]||l.meal}</td>
+      <td style="font-family:'DM Mono',monospace;color:var(--danger);font-size:13px">−₹${ded.toLocaleString('en-IN')}</td>
+      <td style="color:var(--muted);font-size:12px;max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${l.reason||'—'}</td>
+      <td>${mgr ? `<button class="btn btn-danger btn-sm" onclick="deleteLeave(${l.id})">Delete</button>` : ''}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderAll(){
+  updateRoleBanner();
+  renderDashboard();
+  renderStudents();
+  renderPayments();
+  renderFeeSection();
+  renderUpiSection();
+  renderAttendance();
+  renderInventory();
+  renderMenuPage();
+  renderManagers();
+  renderManagerDisplay();
+  renderLeaves();
+  renderStudentsSSSelect();
+}
+
+// ── INIT
+initMonthSelect();
+renderAll();
+</script>
+</body>
+</html>
